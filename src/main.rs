@@ -54,7 +54,6 @@ fn get_machine() -> String {
         .split_once("\0")
         .expect("Unexpected compatible format")
         .0
-        .trim_end_matches(|c: char| c.is_ascii_alphabetic())
         .to_string()
 }
 
@@ -121,14 +120,28 @@ fn main() {
         .split_once(",")
         .expect("Unexpected machine name format");
 
-    config_path.push(maker);
-    config_path.push(model);
-    config_path.set_extension("conf");
+    // The ALSA card is named after the base model: the compatible string's
+    // trailing letters are a revision suffix that the card name does not
+    // carry (j575c uses hw:AppleJ575 on the M4 Max Studio).
+    let base_model = model.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+
+    // Prefer a profile for the exact machine, fall back to the base model.
+    let mut exact_path = config_path.clone();
+    exact_path.push(maker);
+    exact_path.push(model);
+    exact_path.set_extension("conf");
+    if exact_path.exists() {
+        config_path = exact_path;
+    } else {
+        config_path.push(maker);
+        config_path.push(base_model);
+        config_path.set_extension("conf");
+    }
     info!("Config file: {:?}", config_path);
 
     let maker_titlecase = maker[0..1].to_ascii_uppercase() + &maker[1..];
 
-    let device = format!("hw:{}{}", maker_titlecase, model.to_ascii_uppercase());
+    let device = format!("hw:{}{}", maker_titlecase, base_model.to_ascii_uppercase());
     info!("Device: {}", device);
 
     let mut cfg: Ini = Ini::new_cs();
